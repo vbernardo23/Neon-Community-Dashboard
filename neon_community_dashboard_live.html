@@ -60,6 +60,18 @@
   .legend-dot { width: 6px; height: 6px; border-radius: 50%; }
   .section-gap { margin-top: 14px; }
   .error-msg { font-size: 12px; color: #A32D2D; padding: 8px; background: #FCEBEB; border-radius: 6px; margin-bottom: 8px; }
+  .flag { font-size: 10px; font-weight: 500; padding: 3px 9px; border-radius: 20px; white-space: nowrap; }
+  .flag-needs-decision { background: #FAEEDA; color: #633806; border: 1px solid #EF9F27; }
+  .flag-urgent { background: #FCEBEB; color: #791F1F; border: 1px solid #E24B4A; }
+  .flag-blocked { background: #FCEBEB; color: #791F1F; border: 1px solid #E24B4A; }
+  .flag-in-progress { background: #E6F1FB; color: #0C447C; border: 1px solid #85B7EB; }
+  .init-item.has-flag { border-left: 3px solid #EF9F27; padding-left: 1px; }
+  .init-item.has-flag-urgent { border-left: 3px solid #E24B4A; padding-left: 1px; }
+  .resource-item { display: flex; align-items: center; justify-content: space-between; padding: 9px 0; border-bottom: 0.5px solid #ebebea; }
+  .resource-item:last-child { border-bottom: none; }
+  .resource-desc { font-size: 13px; color: #1a1a18; }
+  .resource-link { font-size: 12px; color: #E85420; text-decoration: none; font-weight: 500; white-space: nowrap; }
+  .resource-link:hover { text-decoration: underline; }
   @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } .card-full { grid-column: 1; } .metrics-grid { grid-template-columns: 1fr 1fr; } body { padding: 1rem; } }
 </style>
 </head>
@@ -72,7 +84,11 @@
   <div id="loading" class="loading">Loading data from Google Sheets...</div>
   <div id="dashboard" style="display:none;">
 
-    <div class="grid">
+    <div id="resources-bar" style="display:none;margin-bottom:12px;background:#fff;border:0.5px solid #dddcd8;border-radius:12px;padding:12px 16px;">
+    <div style="font-size:11px;font-weight:500;letter-spacing:0.07em;text-transform:uppercase;color:#888780;font-family:monospace;margin-bottom:8px;">Resources</div>
+    <div id="resources-list"></div>
+  </div>
+  <div class="grid">
       <div class="card card-full">
         <div class="card-head" onclick="toggle('initiatives')">
           <span class="card-label">Growth initiatives</span>
@@ -131,6 +147,7 @@ const GIDS = {
   releases:    "1536663628",
   events:      "898560104",
   metrics:     "488867115",
+  resources:   "48087868",
 };
 // ============================================================
 
@@ -170,8 +187,14 @@ function renderInits(containerId, items) {
   el.innerHTML = items.map((item, i) => {
     const id = containerId + '-' + i;
     const s = (item.status || 'planned').toLowerCase();
+    const flag = (item.flag || '').trim().toLowerCase();
+    const flagKey = flag.replace(/\s+/g, '-');
+    const flagLabel = item.flag || '';
+    const flagHTML = flagLabel ? `<span class="flag flag-${flagKey}">${flagLabel}</span>` : '';
+    const isUrgent = flag === 'urgent' || flag === 'blocked';
+    const borderClass = flagLabel ? (isUrgent ? 'has-flag-urgent' : 'has-flag') : '';
     return `
-      <div class="init-item">
+      <div class="init-item ${borderClass}">
         <div class="init-row" onclick="toggleInit('${id}')">
           <div class="init-dot ${dotClass[s] || 'dot-planned'}"></div>
           <div class="init-content">
@@ -179,6 +202,7 @@ function renderInits(containerId, items) {
             <div class="init-desc-text">${item.desc || ''}</div>
           </div>
           <div class="init-right">
+            ${flagHTML}
             <span class="badge ${badgeClass[s] || 'badge-planned'}">${statusMap[s] || 'Planned'}</span>
             <span class="expand-icon" id="icon-${id}">▾</span>
           </div>
@@ -192,15 +216,53 @@ function renderInits(containerId, items) {
 }
 
 function renderReleases(items) {
-  document.getElementById('releases-list').innerHTML = items.map(r =>
-    `<div class="bullet-item"><span class="bullet-date">${r.date || ''}</span>${r.text || ''}</div>`
-  ).join('') || '<div style="font-size:13px;color:#888780;">No releases yet.</div>';
+  if (!items.length) { document.getElementById('releases-list').innerHTML = '<div style="font-size:13px;color:#888780;">No releases yet.</div>'; return; }
+  const visible = 4;
+  const top = items.slice(0, visible);
+  const rest = items.slice(visible);
+  const topHTML = top.map(r => `<div class="bullet-item"><span class="bullet-date">${r.date || ''}</span>${r.text || ''}</div>`).join('');
+  const restHTML = rest.length ? `
+    <div id="releases-extra" style="display:none;">${rest.map(r => `<div class="bullet-item"><span class="bullet-date">${r.date || ''}</span>${r.text || ''}</div>`).join('')}</div>
+    <div style="padding:8px 0;">
+      <span id="releases-toggle" onclick="toggleExtra('releases')" style="font-size:12px;color:#E85420;cursor:pointer;user-select:none;">Show all ${items.length} releases ▾</span>
+    </div>` : '';
+  document.getElementById('releases-list').innerHTML = topHTML + restHTML;
 }
 
 function renderEvents(items) {
-  document.getElementById('events-list').innerHTML = items.map(e =>
-    `<div class="bullet-item">${e.text || ''}</div>`
-  ).join('') || '<div style="font-size:13px;color:#888780;">No events yet.</div>';
+  if (!items.length) { document.getElementById('events-list').innerHTML = '<div style="font-size:13px;color:#888780;">No events yet.</div>'; return; }
+  const visible = 4;
+  const top = items.slice(0, visible);
+  const rest = items.slice(visible);
+  const topHTML = top.map(e => `<div class="bullet-item">${e.text || ''}</div>`).join('');
+  const restHTML = rest.length ? `
+    <div id="events-extra" style="display:none;">${rest.map(e => `<div class="bullet-item">${e.text || ''}</div>`).join('')}</div>
+    <div style="padding:8px 0;">
+      <span id="events-toggle" onclick="toggleExtra('events')" style="font-size:12px;color:#E85420;cursor:pointer;user-select:none;">Show all ${items.length} events ▾</span>
+    </div>` : '';
+  document.getElementById('events-list').innerHTML = topHTML + restHTML;
+}
+
+function renderResources(items) {
+  const bar = document.getElementById('resources-bar');
+  if (!items.length) { bar.style.display = 'none'; return; }
+  bar.style.display = 'block';
+  document.getElementById('resources-list').innerHTML = items.map(r =>
+    `<div class="resource-item">
+      <span class="resource-desc">${r.label || ''}</span>
+      <a class="resource-link" href="${r.url || '#'}" target="_blank">Open &rarr;</a>
+    </div>`
+  ).join('');
+}
+
+function toggleExtra(id) {
+  const extra = document.getElementById(id + '-extra');
+  const toggle = document.getElementById(id + '-toggle');
+  const isHidden = extra.style.display === 'none';
+  extra.style.display = isHidden ? 'block' : 'none';
+  const count = extra.querySelectorAll('.bullet-item').length;
+  const total = extra.closest('.card-body').querySelectorAll('.bullet-item').length;
+  toggle.textContent = isHidden ? 'Show less ▴' : `Show all ${total} ${id === 'releases' ? 'releases' : 'events'} ▾`;
 }
 
 function renderMetrics(items) {
@@ -239,17 +301,19 @@ function setWeek() {
 
 async function init() {
   try {
-    const [initiatives, releases, events, metrics] = await Promise.all([
+    const [initiatives, releases, events, metrics, resources] = await Promise.all([
       fetchCSV('initiatives'),
       fetchCSV('releases'),
       fetchCSV('events'),
       fetchCSV('metrics'),
+      fetchCSV('resources').catch(() => []),
     ]);
     renderInits('discord-inits', initiatives.filter(i => (i.platform || '').toLowerCase() === 'discord'));
     renderInits('reddit-inits', initiatives.filter(i => (i.platform || '').toLowerCase() === 'reddit'));
     renderReleases(releases);
     renderEvents(events);
     renderMetrics(metrics);
+    renderResources(resources);
     setWeek();
     document.getElementById('loading').style.display = 'none';
     document.getElementById('dashboard').style.display = 'block';
