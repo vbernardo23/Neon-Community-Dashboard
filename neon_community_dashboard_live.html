@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Opera Neon — Community Dashboard</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f5f4f0; color: #1a1a18; min-height: 100vh; padding: 2rem; }
+  .db { max-width: 900px; margin: 0 auto; }
+  .db-header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 1.5rem; }
+  .db-title { font-size: 17px; font-weight: 500; color: #1a1a18; }
+  .db-date { font-size: 12px; color: #888780; font-family: monospace; }
+  .loading { text-align: center; padding: 3rem; font-size: 13px; color: #888780; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .card { background: #fff; border: 0.5px solid #dddcd8; border-radius: 12px; overflow: hidden; }
+  .card-full { grid-column: 1 / -1; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 0.5px solid #dddcd8; cursor: pointer; user-select: none; }
+  .card-head:hover { background: #fafaf8; }
+  .card-label { font-size: 11px; font-weight: 500; letter-spacing: 0.07em; text-transform: uppercase; color: #888780; font-family: monospace; }
+  .chevron { font-size: 10px; color: #888780; transition: transform 0.2s; display: inline-block; }
+  .chevron.open { transform: rotate(180deg); }
+  .card-body { padding: 14px 16px; }
+  .card-body.hidden { display: none; }
+  .section-title { font-size: 12px; font-weight: 500; color: #5f5e5a; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 0.5px solid #dddcd8; }
+  .init-item { border-bottom: 0.5px solid #ebebea; }
+  .init-item:last-child { border-bottom: none; }
+  .init-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; cursor: pointer; user-select: none; }
+  .init-row:hover .init-name-text { color: #E85420; }
+  .init-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; margin-top: 5px; }
+  .dot-active { background: #639922; }
+  .dot-pending { background: #BA7517; }
+  .dot-planned { background: #7F77DD; }
+  .init-content { flex: 1; min-width: 0; }
+  .init-name-text { font-size: 13px; color: #1a1a18; font-weight: 500; line-height: 1.4; transition: color 0.15s; }
+  .init-desc-text { font-size: 12px; color: #888780; margin-top: 2px; line-height: 1.5; }
+  .init-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-top: 2px; }
+  .badge { font-size: 10px; font-weight: 500; padding: 3px 8px; border-radius: 20px; white-space: nowrap; }
+  .badge-active { background: #EAF3DE; color: #27500A; }
+  .badge-pending { background: #FAEEDA; color: #633806; }
+  .badge-planned { background: #EEEDFE; color: #3C3489; }
+  .expand-icon { font-size: 9px; color: #aaa9a4; transition: transform 0.15s; display: inline-block; }
+  .expand-icon.open { transform: rotate(180deg); }
+  .init-detail { padding: 10px 16px 12px; background: #f9f8f6; border-top: 0.5px solid #ebebea; display: none; }
+  .init-detail.open { display: block; }
+  .init-detail-label { font-size: 10px; font-weight: 500; letter-spacing: 0.07em; text-transform: uppercase; color: #aaa9a4; font-family: monospace; margin-bottom: 6px; }
+  .init-detail-text { font-size: 12px; color: #5f5e5a; line-height: 1.7; }
+  .bullet-item { font-size: 13px; color: #5f5e5a; padding: 7px 0 7px 14px; position: relative; line-height: 1.5; border-bottom: 0.5px solid #ebebea; }
+  .bullet-item:last-child { border-bottom: none; }
+  .bullet-item::before { content: "–"; position: absolute; left: 0; color: #aaa9a4; }
+  .bullet-date { font-size: 11px; color: #aaa9a4; display: block; margin-bottom: 2px; font-family: monospace; }
+  .metrics-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .metric { background: #f5f4f0; border-radius: 8px; padding: 12px; }
+  .metric-label { font-size: 11px; color: #888780; margin-bottom: 4px; }
+  .metric-val { font-size: 22px; font-weight: 500; color: #1a1a18; }
+  .metric-delta { font-size: 11px; color: #888780; margin-top: 3px; }
+  .metric-delta.up { color: #3B6D11; }
+  .legend { display: flex; gap: 14px; padding: 10px 16px; border-top: 0.5px solid #dddcd8; background: #f9f8f6; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #888780; }
+  .legend-dot { width: 6px; height: 6px; border-radius: 50%; }
+  .section-gap { margin-top: 14px; }
+  .error-msg { font-size: 12px; color: #A32D2D; padding: 8px; background: #FCEBEB; border-radius: 6px; margin-bottom: 8px; }
+  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } .card-full { grid-column: 1; } .metrics-grid { grid-template-columns: 1fr 1fr; } body { padding: 1rem; } }
+</style>
+</head>
+<body>
+<div class="db">
+  <div class="db-header">
+    <span class="db-title">Opera Neon — Community dashboard</span>
+    <span class="db-date" id="weekLabel"></span>
+  </div>
+  <div id="loading" class="loading">Loading data from Google Sheets...</div>
+  <div id="dashboard" style="display:none;">
+
+    <div class="grid">
+      <div class="card card-full">
+        <div class="card-head" onclick="toggle('initiatives')">
+          <span class="card-label">Growth initiatives</span>
+          <span class="chevron open" id="chev-initiatives">▾</span>
+        </div>
+        <div class="card-body" id="initiatives" style="padding: 14px 16px 4px;">
+          <div class="section-title">Discord</div>
+          <div id="discord-inits"></div>
+          <div class="section-title section-gap">Reddit</div>
+          <div id="reddit-inits"></div>
+        </div>
+        <div class="legend">
+          <div class="legend-item"><div class="legend-dot" style="background:#639922;"></div>Active</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#BA7517;"></div>Pending</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#7F77DD;"></div>Planned</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head" onclick="toggle('releases')">
+          <span class="card-label">Releases &amp; updates</span>
+          <span class="chevron open" id="chev-releases">▾</span>
+        </div>
+        <div class="card-body" id="releases"><div id="releases-list"></div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head" onclick="toggle('events')">
+          <span class="card-label">Upcoming events</span>
+          <span class="chevron open" id="chev-events">▾</span>
+        </div>
+        <div class="card-body" id="events"><div id="events-list"></div></div>
+      </div>
+
+      <div class="card card-full">
+        <div class="card-head" onclick="toggle('numbers')">
+          <span class="card-label">Community numbers</span>
+          <span class="chevron open" id="chev-numbers">▾</span>
+        </div>
+        <div class="card-body" id="numbers"><div class="metrics-grid" id="metrics-grid"></div></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ============================================================
+// CONFIGURATION — update these GID numbers with yours
+// Find them by clicking each tab in Google Sheets and
+// reading the #gid=XXXXXX at the end of the URL
+// ============================================================
+const SHEET_BASE = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSQzqQgq2uVRVvaxYEBru7TvEMNBSIhvw0KtOAjD9JLFw7N-fpCC3RRLnqVvr9RI8ICcftnKmI9e4vd/pub";
+const GIDS = {
+  initiatives: "0",
+  releases:    "1536663628",
+  events:      "898560104",
+  metrics:     "488867115",
+};
+// ============================================================
+
+function sheetUrl(tab) {
+  return `${SHEET_BASE}?gid=${GIDS[tab]}&single=true&output=csv`;
+}
+
+async function fetchCSV(tab) {
+  const res = await fetch(sheetUrl(tab));
+  const text = await res.text();
+  const rows = text.trim().split('\n').map(r => {
+    const cells = [];
+    let cur = '', inQ = false;
+    for (let i = 0; i < r.length; i++) {
+      if (r[i] === '"') { inQ = !inQ; }
+      else if (r[i] === ',' && !inQ) { cells.push(cur.trim()); cur = ''; }
+      else { cur += r[i]; }
+    }
+    cells.push(cur.trim());
+    return cells;
+  });
+  const headers = rows[0].map(h => h.replace(/^"|"$/g, '').toLowerCase());
+  return rows.slice(1).map(row => {
+    const obj = {};
+    headers.forEach((h, i) => { obj[h] = (row[i] || '').replace(/^"|"$/g, ''); });
+    return obj;
+  }).filter(r => Object.values(r).some(v => v));
+}
+
+const statusMap = { active: "Active", pending: "Pending", planned: "Planned" };
+const badgeClass = { active: "badge-active", pending: "badge-pending", planned: "badge-planned" };
+const dotClass = { active: "dot-active", pending: "dot-pending", planned: "dot-planned" };
+
+function renderInits(containerId, items) {
+  const el = document.getElementById(containerId);
+  if (!items.length) { el.innerHTML = '<div style="font-size:13px;color:#888780;padding:8px 0;">No initiatives yet.</div>'; return; }
+  el.innerHTML = items.map((item, i) => {
+    const id = containerId + '-' + i;
+    const s = (item.status || 'planned').toLowerCase();
+    return `
+      <div class="init-item">
+        <div class="init-row" onclick="toggleInit('${id}')">
+          <div class="init-dot ${dotClass[s] || 'dot-planned'}"></div>
+          <div class="init-content">
+            <div class="init-name-text">${item.name || ''}</div>
+            <div class="init-desc-text">${item.desc || ''}</div>
+          </div>
+          <div class="init-right">
+            <span class="badge ${badgeClass[s] || 'badge-planned'}">${statusMap[s] || 'Planned'}</span>
+            <span class="expand-icon" id="icon-${id}">▾</span>
+          </div>
+        </div>
+        <div class="init-detail" id="${id}">
+          <div class="init-detail-label">Latest update</div>
+          <div class="init-detail-text">${item.update || 'No update yet.'}</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function renderReleases(items) {
+  document.getElementById('releases-list').innerHTML = items.map(r =>
+    `<div class="bullet-item"><span class="bullet-date">${r.date || ''}</span>${r.text || ''}</div>`
+  ).join('') || '<div style="font-size:13px;color:#888780;">No releases yet.</div>';
+}
+
+function renderEvents(items) {
+  document.getElementById('events-list').innerHTML = items.map(e =>
+    `<div class="bullet-item">${e.text || ''}</div>`
+  ).join('') || '<div style="font-size:13px;color:#888780;">No events yet.</div>';
+}
+
+function renderMetrics(items) {
+  document.getElementById('metrics-grid').innerHTML = items.map(m =>
+    `<div class="metric">
+      <div class="metric-label">${m.label || ''}</div>
+      <div class="metric-val">${m.value || '—'}</div>
+      <div class="metric-delta ${m.up === 'true' ? 'up' : ''}">${m.delta || ''}</div>
+    </div>`
+  ).join('');
+}
+
+function toggle(id) {
+  const body = document.getElementById(id);
+  const chev = document.getElementById('chev-' + id);
+  const hidden = body.classList.toggle('hidden');
+  chev.classList.toggle('open', !hidden);
+}
+
+function toggleInit(id) {
+  const detail = document.getElementById(id);
+  const icon = document.getElementById('icon-' + id);
+  const open = detail.classList.toggle('open');
+  icon.classList.toggle('open', open);
+}
+
+function setWeek() {
+  const now = new Date();
+  const start = new Date(now);
+  start.setDate(now.getDate() - now.getDay() + 1);
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
+  const fmt = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  document.getElementById('weekLabel').textContent = `Week of ${fmt(start)} – ${fmt(end)}`;
+}
+
+async function init() {
+  try {
+    const [initiatives, releases, events, metrics] = await Promise.all([
+      fetchCSV('initiatives'),
+      fetchCSV('releases'),
+      fetchCSV('events'),
+      fetchCSV('metrics'),
+    ]);
+    renderInits('discord-inits', initiatives.filter(i => (i.platform || '').toLowerCase() === 'discord'));
+    renderInits('reddit-inits', initiatives.filter(i => (i.platform || '').toLowerCase() === 'reddit'));
+    renderReleases(releases);
+    renderEvents(events);
+    renderMetrics(metrics);
+    setWeek();
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('dashboard').style.display = 'block';
+  } catch (e) {
+    document.getElementById('loading').innerHTML = '<div class="error-msg">Could not load data. Make sure the Google Sheet is published to web and the GID values are correct.</div>';
+  }
+}
+
+init();
+</script>
+</body>
+</html>
